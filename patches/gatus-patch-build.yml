@@ -1,0 +1,87 @@
+# Build Patched Gatus —— 魔改版 Gatus 的 GitHub Actions 编译工作流
+#
+# 用法：在你**任意个人 GitHub 仓库**建 `.github/workflows/patch-build.yml`，
+# 粘贴本文件全部内容保存，然后到 Actions 页手动 Run workflow。
+# 工作流会自动拉取 TwiN/gatus 官方最新源码、注入下面的动态柱高补丁、
+# 编译出 arm64 静态单文件，在 Artifacts 里下载 `gatus-dynamic-arm64`。
+#
+# 补丁原理（魔改 1：状态条等高 → 柱高=响应时间）：
+#   EndpointCard.vue（首页与详情页共用）里的小方块原本写死 h-6/sm:h-8 等高，
+#   补丁做三处精确替换：外层容器加 items-end + 固定高度、去掉方块固定高度类、
+#   注入 :style 动态高度（20%~100%，按当前卡片最大耗时自适应缩放，空位 20%）。
+#   每处替换都有 assert 校验，上游源码变化时会明确报错而不是盲改。
+#
+# 持久化说明：Go 侧源码无需修改，历史记录持久化只需在 config.yaml 开头加：
+#   storage:
+#     type: sqlite
+#     path: /opt/gatus/data.db
+#
+name: Build Patched Gatus
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取 Gatus 官方最新源码
+        uses: actions/checkout@v4
+        with:
+          repository: TwiN/gatus
+
+      - name: 设置 Node.js 和 Go 环境
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: 'go.mod'
+
+      - name: 精确打补丁 (EndpointCard.vue 动态自适应高度柱状图)
+        run: |
+          python3 - << 'EOF'
+          path = "web/app/src/components/EndpointCard.vue"
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+
+          # 1. 给外层 flex 容器加上固定高度和底部对齐 (items-end)
+          old_parent = '<div class="flex gap-0.5">'
+          new_parent = '<div class="flex gap-0.5 items-end h-6 sm:h-8">'
+          assert old_parent in content, "未找到父容器标签"
+          content = content.replace(old_parent, new_parent, 1)
+
+          # 2. 去掉小方块本身的固定高度类
+          old_class = "'flex-1 h-6 sm:h-8 rounded-sm transition-all',"
+          new_class = "'flex-1 rounded-sm transition-all',"
+          assert old_class in content, "未找到固定高度class"
+          content = content.replace(old_class, new_class, 1)
+
+          # 3. 保留自闭合 />，并在其前面安全注入动态高度计算
+          #    (20%~100% 按当前卡片最大耗时自适应缩放，空位为 20%)
+          old_end = '@click.stop="result && handleClick(result, $event, index)"\n            />'
+          new_end = (
+              '@click.stop="result && handleClick(result, $event, index)"\n'
+              '              :style="{ height: result ? Math.round(20 + 80 * (result.duration / (Math.max(...displayResults.map(r => r ? r.duration : 0)) || 1))) + \'%\' : \'20%\' }"\n'
+              '            />'
+          )
+          assert old_end in content, "未找到自闭合结尾标签"
+          content = content.replace(old_end, new_end, 1)
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(content)
+          print(">>> EndpointCard.vue 补丁写入成功！")
+          EOF
+          git diff web/app/src/components/EndpointCard.vue
+
+      - name: 编译前端与后端 arm64 二进制
+        run: |
+          npm --prefix web/app install
+          npm --prefix web/app run build
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o gatus-dynamic .
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: gatus-dynamic-arm64
+          path: ./gatus-dynamic

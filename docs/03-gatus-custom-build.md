@@ -16,7 +16,7 @@ Gatus 官方 GitHub Releases **不提供预编译二进制**。三条路：
    crane export --platform linux/arm64 ghcr.io/twin/gatus:latest - | tar -xvf - gatus -C /tmp
    # 得到官方编译好的纯静态单文件 /tmp/gatus，adb push 到手机
    ```
-2. **GitHub Actions 在线编译**：不需要 fork 仓库，在自己的任意仓库里建 `.github/workflows/patch-build.yml`，checkout TwiN/gatus 源码 + 打补丁 + `go build` 即可（魔改版走这条路）。
+2. **GitHub Actions 在线编译**：不需要 fork 仓库，在自己的任意仓库里建 `.github/workflows/patch-build.yml`，checkout TwiN/gatus 源码 + 打补丁 + `go build` 即可（魔改版走这条路，现成的工作流见 [`patches/gatus-patch-build.yml`](../patches/gatus-patch-build.yml)）。
 3. 自己装 Go 交叉编译（最慢，不推荐）。
 
 ## 三、电池监控：external endpoint 心跳
@@ -85,4 +85,4 @@ Gatus 首页的绿色状态条**全部等高**，只表达成功/失败，不表
 - `configs/scripts/battery_gatus.py`
 - `configs/chroot/supervisor/conf.d/gatus.conf`、`battery-gatus.conf`
 
-> 魔改补丁源码（Vue 组件 + Go storage 的 diff）后续整理为 `patches/` 目录，欢迎蹲更新。
+> 魔改的完整载体是 [`patches/gatus-patch-build.yml`](../patches/gatus-patch-build.yml)：一个 GitHub Actions 工作流，用 Python 对 `EndpointCard.vue` 做 3 处带 assert 校验的精确替换（这就是魔改 1 的全部源码改动），然后编译 arm64 单文件。Go 侧源码**零修改**——历史持久化只是 config.yaml 的 3 行 storage 配置（见上文）。复制到任意个人仓库的 `.github/workflows/` 下手动触发即可复现。

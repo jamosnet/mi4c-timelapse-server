@@ -110,8 +110,6 @@ python make_change_timelapse_v13.py /path/to/photos --output timelapse.mp4
 # 完整参数见 --help（36 个参数均有中文注释）；默认 --static-stride 3 即静止段抽稀
 ```
 
-【截图占位：photo_viewer 8083 页面截图 + 首批上传成功日志】
-
 ## 本文档对应的配置文件
 
 - `configs/scripts/capt_sync.py`（压缩攒批上传主程序）

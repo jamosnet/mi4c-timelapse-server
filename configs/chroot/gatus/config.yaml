@@ -1,0 +1,49 @@
+# Gatus 监控配置（小米4c）
+storage:
+  type: sqlite
+  path: /opt/gatus/data.db
+
+web:
+  port: 8082
+
+endpoints:
+  - name: 百度首页测试
+    url: "https://www.baidu.com"
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: 路由器网关
+    url: "http://192.168.8.1"
+    interval: 30s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: 局域网本机测试
+    url: "http://127.0.0.1:8082"
+    interval: 30s
+    conditions:
+      - "[STATUS] == 200"
+
+
+external-endpoints:
+  # Android 电池功耗
+  - name: battery-power
+    group: android
+    token: "CHANGE_ME_POWER_TOKEN"
+    heartbeat:
+      interval: 1m
+
+  # Android 电池温度
+  - name: battery-temperature
+    group: android
+    token: "CHANGE_ME_TEMP_TOKEN"
+    heartbeat:
+      interval: 1m
+
+  # Android 电池电量
+  - name: battery-percent
+    group: android
+    token: "CHANGE_ME_PERCENT_TOKEN"
+    heartbeat:
+      interval: 1m      

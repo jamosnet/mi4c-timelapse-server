@@ -1,0 +1,11 @@
+# 日志与临时产物
+*.log
+logs/
+capt_fallback/
+lianleme_capt_fallback/
+data.db*
+# 本地原始素材（未脱敏）
+_phone_pull/
+# 系统
+.DS_Store
+Thumbs.db

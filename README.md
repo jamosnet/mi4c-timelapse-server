@@ -2,6 +2,8 @@
 
 > 一台 2015 年的破屏小米 4c，零成本改造成 7×24 小时延时摄影服务器：
 > 魔趣 Android 9 + Ubuntu 22.04 chroot + Supervisor + 魔改 Gatus + 高通 RTC 硬件闹钟定时开关机。
+>
+> **第一次来？不确定这是不是你想找的项目？先读 [FAQ](docs/06-faq.md)——10 个问题就能搞懂全貌。**
 
 ![窗边部署正面效果](assets/deploy-window.jpg)
 
@@ -83,6 +85,7 @@ https://github.com/user-attachments/assets/9dab2879-e354-4f7c-b501-e8beb77fcaa1
 | [docs/03-gatus-custom-build.md](docs/03-gatus-custom-build.md) | 监控魔改：为什么弃 Kuma、arm64 二进制获取、GitHub Actions 编译魔改版 |
 | [docs/04-ramdisk-webdav-sync.md](docs/04-ramdisk-webdav-sync.md) | 照片流转：内存盘暂存、适配 NAS 硬盘休眠、WebDAV 优雅上传 |
 | [docs/05-rtc-auto-power.md](docs/05-rtc-auto-power.md) | 夜间零功耗：高通 qpnp_rtc 定时开关机与防误关机设计 |
+| [docs/06-faq.md](docs/06-faq.md) | **FAQ**：新手常见疑问 30+ 条（是什么/为什么/怎么选/怎么救），先读这个可以少走弯路 |
 
 ## 仓库结构
 

@@ -47,15 +47,15 @@ Android 9（魔趣，已 root，adb tcp:5555）
 
 ## 成果：第一段延时成片
 
-**朝东的窗户 · 清晨**（13 秒，30s/10s 间隔抓拍合成，1920×1440@30fps）：[观看 timelapse-east-morning.mp4](assets/timelapse-east-morning.mp4)
+**朝东的窗户 · 清晨**（13 秒，30s/10s 间隔抓拍合成，1920×1440@30fps）：
 
-**西边朝南的窗户 · 傍晚**（20 秒）：[观看 timelapse-west-sunset.mp4](assets/timelapse-west-sunset.mp4)
+https://github.com/user-attachments/assets/46cd07de-90a5-43d4-abbc-c0563672c04e
 
-> 想在 README 里**内联播放**，需要一次必要的手工步骤：在 GitHub 网页编辑 README 时，把 `assets/` 里的 mp4 **拖进编辑器**。
-> 这一步不能省——GitHub 的 Markdown 净化规则只允许播放**它自己 CDN**（`github.com/user-attachments/...`）上的视频，
-> 引用仓库内相对路径的 `<video src="./assets/xxx.mp4">` 会被过滤掉，直接写 HTML 是放不出来的。
-> 拖拽上传后 GitHub 会自动生成一行内联播放器链接，把它替换掉上面对应的链接行即可（单个文件 ≤10MB，两个视频都已压到位）。
-> 视频文件本身保留在 `assets/` 目录里。
+**西边朝南的窗户 · 傍晚**（20 秒）：
+
+https://github.com/user-attachments/assets/9dab2879-e354-4f7c-b501-e8beb77fcaa1
+
+> 视频托管在 GitHub 的 CDN（拖拽上传时生成），可内联播放；原始文件也保留在 `assets/` 目录里，供下载留档。
 
 ## 监控面板
 

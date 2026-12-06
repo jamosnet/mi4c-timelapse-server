@@ -64,7 +64,9 @@ print(f'状态:{r(\"status\")}  电量:{r(\"capacity\")}%  充电开关:{r(\"cha
 
 【截图占位：小电流模式转圈数显照片】
 
-数显实拍（22.5W 款，屏显电量）见 [assets/powerbank-display.mp4](../assets/powerbank-display.mp4)。
+数显实拍（22.5W 款，屏显电量）：
+
+https://github.com/user-attachments/assets/83594503-243d-451d-8854-6e3fe90f53eb
 
 ### 最终方案：让负载永不消失
 

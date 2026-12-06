@@ -12,6 +12,14 @@
 
 图便宜和"白嫖的硬件"：树莓派 4 要板子（¥880 起）+ 摄像头（¥400+）+ UPS（¥130+），而旧手机这三样自带，还白送触摸屏、Wi-Fi、RTC 时钟。整机实测功耗约 2W，一天 0.05 度电。见 [README 成本表](../README.md)。
 
+### Q：除了延时摄影，这台机器还能干什么？
+
+chroot 里就是一个完整的 Ubuntu：文件管理（FileBrowser）、内网穿透（cloudflared）、远程唤醒（WOL）、个人博客、异步爬虫都能跑——写好服务往 `autostart.sh` / Supervisor 里挂即可。边界要清楚：3GB 内存扣掉 Android 底层剩约 1.5~1.8GB，跑异步任务（Python aiohttp / Go 服务）没问题，**别碰无头浏览器（拉起完整 Chrome 一两个进程就 OOM）**；临时文件走 `/dev/shm` 内存盘，别让高频小写入折磨 2015 年的老 eMMC。
+
+### Q：这台老手机的 Wi-Fi 能打吗？
+
+小米 4c 支持 802.11ac 双频 2×2 MIMO，5GHz 理论协商 867Mbps（这个规格在 2015 年的手机里相当少见）；而它的 Type-C 内部只是 USB 2.0 总线（上限约 35MB/s）——也就是说**连 5GHz Wi-Fi 比插 USB 有线网卡还快**。尽量连 5GHz，2.4GHz 协商只有 150Mbps 且干扰多。（规格口径，非本项目实测）
+
 ### Q：一定要小米 4c 吗？别的手机行不行？
 
 思路通用，但有几个硬条件：① 能 root + 支持 init.d 开机脚本（魔趣等类原生 ROM 或 Magisk 均可）；② 想要"定时开关机"就需要高通平台（`qpnp_rtc` 关机闹钟）——这是骁龙机器的能力，联发科等平台得另行验证；③ 电池健康度要过得去（每天插电浮充）。4c 只是我手头正好有的机器。
@@ -46,6 +54,14 @@
 
 魔趣的网络 adb（5555）本身就是 root（提示符 `libra:/ #`），不需要。
 
+### Q：重启后网络 adb 又关了，要手动重开吗？
+
+不用。`userinit.sh` 开机即执行 `setprop service.adb.tcp.port 5555` 并重启 adbd，网络调试开机自动恢复——这正是它写进 init.d 开机脚本的原因之一。
+
+### Q：手机 IP 会不会漂移？
+
+会，DHCP 环境下重启后可能换地址。在路由器后台把手机 MAC 绑定静态 IP（DHCP 保留），SSH 和监控面板才有稳定的连接目标；`autostart.sh` 里也留了开机补默认路由的钩子。
+
 ### Q：3GB 内存够吗？怎么瘦身的？
 
 够，但要抠：冻结（不是卸载）微信、百度网盘等常驻 App（`pm disable-user --user 0`），内存从 2.23G 降到 1.16G，随时可 `pm enable` 恢复。见 [文档 01 内存瘦身](01-android-ubuntu-chroot.md)。
@@ -79,6 +95,10 @@
 ### Q：晚上定时关机后，第二天早上会正常开机吗？供电正常吗？
 
 闹钟唤醒没问题（见下一节），但供电有遗留风险：手机一关机，负载消失，充电宝 33 秒后也休眠——次日开机时 USB 可能叫不醒它，白天全靠手机内置电池扛。已列为观察项，备选方案是墙插延长线或"USB 脉冲防休眠小插头"。见 [文档 02 第四节](02-power-and-powerbank.md)。
+
+### Q：还有什么省电细节？
+
+可选的锦上添花：开启**飞行模式后单独打开 Wi-Fi**（关掉基带搜网，无头设备根本不需要 SIM）；路由器端绑定静态 IP 减少重连；夜间全黑时段直接定时关机（见文档 05），比任何省电设置都彻底。
 
 ### Q：摄像头 App 怎么选省电和画质？
 
@@ -136,6 +156,14 @@ Supervisor 9001 面板上把 `power_schedule` 点一下 Stop 就取消了，明�
 
 默认 30 秒一张；**重点拍摄时段（6:00–8:00 / 15:00–19:00）自动加速到 10 秒**——注意这是按自己作息自定义的时间段，与日出日落时间无关，改参数即可。见 [文档 04](04-ramdisk-webdav-sync.md)。
 
+### Q：拍照需要点亮屏幕吗？
+
+不需要——抓拍直接调相机接口，与屏幕亮不亮毫无关系；屏幕全程熄灭省电。这是新手最常见的直觉误区，事实恰恰相反：**亮屏才是耗电大户**，整个项目的目标就是让它永远黑着。
+
+### Q：要不要写个自动清理老照片的功能？
+
+**千万别。**"老照片老办法，一行代码都不浪费"——清理策略就是一个新的出错环节，NAS 上自己定期整理就好。照片按天分目录（由文件名时间戳推导 `YYYY-MM-DD/`）已经足够规整。
+
 ### Q：拍照用什么应用？
 
 [IP Camera](https://ip-cam.app/)（开源：DigitallyRefined/android-ip-camera），提供带 Basic Auth 的 HTTPS 快照接口，手机端脚本直接拉快照。
@@ -174,6 +202,10 @@ Kuma 是 Node.js 全家桶，3GB 内存机器上偏重；Gatus 是 Go 单文件�
 
 官方 Releases 不提供预编译二进制。两条路：从官方多架构容器镜像里"生掏"（`crane export` 两条命令）；或用 GitHub Actions 在线编译——现成工作流在 [`patches/gatus-patch-build.yml`](../patches/gatus-patch-build.yml)，复制到自己仓库的 `.github/workflows/` 下手动触发即可。见 [文档 03](03-gatus-custom-build.md)。
 
+### Q：编译魔改版必须 fork Gatus 仓库吗？
+
+不需要。在自己**任意**仓库里放一个 `.github/workflows/patch-build.yml` 就行——Actions 会自行 checkout TwiN/gatus 官方源码、打补丁、编译，Gatus 仓库全程无感。现成工作流见 [`patches/gatus-patch-build.yml`](../patches/gatus-patch-build.yml)。
+
 ### Q：监控面板端口是多少？
 
 gatus 8082 / filebrowser 8081 / supervisor Web 9001 / photo_viewer 8083。见 [文档 03 全家福表](03-gatus-custom-build.md)。
@@ -203,6 +235,14 @@ gatus 8082 / filebrowser 8081 / supervisor Web 9001 / photo_viewer 8083。见 [�
 ### Q：充电时屏幕一直亮？
 
 默认充电不息屏（`stay_on_while_plugged_in=7`），`settings put global stay_on_while_plugged_in 0` 关掉，配合背光写 0 双保险。
+
+### Q：常驻服务为什么全走 Supervisor，不用的 cron / systemd？
+
+一台机器两套调度就是两倍出错面。全部常驻任务（抓拍、转存、监控、定时开关机）统一 Supervisor：进程挂了自动拉起、9001 面板一键启停、`stopsignal=TERM` 与关机前的优雅冲刷打通（文档 04/05 的退出链路依赖它）。cron 只在 `autostart.sh` 里负责把 supervisord 拉起来，不再各自为政。
+
+### Q：调试这类系统有什么经验教训？
+
+整个搭建过程踩出来的三条：① **一次只解决一个问题**——WebDAV 连通性先用独立的小测试脚本验证（一行 `curl -T`），别把测试和正式转存混在一个文件里改，一个坑没填又挖下一个；② 放弃的测试方案要**清理残留**（测试文件、测试目录、临时 conf），不然过几天你自己都不知道哪些东西在跑；③ 每条命令先想清楚在**哪个 shell** 下执行——adb 的 Android shell（`libra:/ #`）≠ chroot 的 Ubuntu shell（`root@localhost`），本文档全部命令都标了。
 
 ### Q：仓库里的配置能直接用吗？
 

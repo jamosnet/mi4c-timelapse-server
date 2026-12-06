@@ -72,7 +72,7 @@ Supervisor 停任务 / 定时关机（文档 05）前必须冲刷，否则一次
 
 按天分目录由文件名时间戳推导（`date_folder_for`），`20261205_xxx.jpg → timelapse/2026-12-05/`。
 
-![盒面挖孔露出摄像头](assets/camera-hole.jpg)
+![盒面挖孔露出摄像头](../assets/camera-hole.jpg)
 
 ## 四、成果速览
 

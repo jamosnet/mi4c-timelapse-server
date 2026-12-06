@@ -165,9 +165,9 @@ pm list packages -d   # 查看已冻结列表
 
 配合 `top` / `dumpsys meminfo` 观察谁吃内存。实测效果：冻结微信、百度网盘等常驻 App 后，内存占用从 2.23G/2.72G 降到 1.16G/2.72G，后台只剩系统进程和自己的服务：
 
-![瘦身前：微信/网盘吃满内存](assets/htop-before.png)
+![瘦身前：微信/网盘吃满内存](../assets/htop-before.png)
 
-![瘦身后：只剩系统与服务](assets/htop-after.png)
+![瘦身后：只剩系统与服务](../assets/htop-after.png)
 
 ## 验收清单
 

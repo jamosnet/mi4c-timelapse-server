@@ -49,7 +49,7 @@ print(f'状态:{r(\"status\")}  电量:{r(\"capacity\")}%  充电开关:{r(\"cha
 
 用 Gatus 的电池电量曲线（详见文档 03 的监控魔改）把每次电量变化记录下来，画出来就是一张"充电宝饿死心电图"：
 
-![battery-percent 7天曲线：电量锯齿](assets/battery-percent-7d.png)
+![battery-percent 7天曲线：电量锯齿](../assets/battery-percent-7d.png)
 
 - 手机把充电区间限到 40%~60% → 到 60% 停充 → **负载电流消失约 33 秒后，充电宝判定"没人了"，自动休眠断输出**
 - 手机电量掉回充电区间后想充电？输出已经断了，充不上了

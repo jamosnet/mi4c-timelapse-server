@@ -49,7 +49,7 @@ external-endpoints:
 
 Gatus 首页的绿色状态条**全部等高**，只表达成功/失败，不表达快慢。观察源码（`web/app/src/components/EndpointCard.vue`）后魔改：让柱高随响应时间变化，一眼看出抖动。battery-percent / battery-temperature 是恒定值（100000ms）所以等高满格，battery-power 的柱高起伏就是实时功耗：
 
-![魔改后：柱高随数值变化](assets/gatus-dashboard.png)
+![魔改后：柱高随数值变化](../assets/gatus-dashboard.png)
 
 ## 五、魔改 2：折线图粒度从小时级到 1 分钟
 
@@ -63,7 +63,7 @@ Gatus 首页的绿色状态条**全部等高**，只表达成功/失败，不表
 
 当前 7 天折线仍是小时粒度（下图，battery-power 的 0-3.5W 功耗曲线），分钟粒度改造后"33 秒休眠"这类秒级事件将直接可见：
 
-![battery-power 7天曲线（小时粒度）](assets/battery-power-7d.png)
+![battery-power 7天曲线（小时粒度）](../assets/battery-power-7d.png)
 
 ## 六、魔改版编译与数据迁移的坑
 

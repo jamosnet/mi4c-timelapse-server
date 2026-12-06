@@ -36,7 +36,7 @@ Android 9（魔趣，已 root，adb tcp:5555）
         └── /root/autostart.sh → supervisord（Web 面板 :9001）
             ├── timelapse_capture      每 30s 抓拍 IP Webcam 快照 → /dev/shm/capt_raw
             │                          （重点拍摄时段 6:00-8:00 / 15:00-19:00 提速到 10s）
-            ├── capt_sync              长边压到 1920（不旋转）→ 攒批 80MB → WebDAV 传黑群晖
+            ├── capt_sync              长边压到 1920（不旋转）→ 暂存 80MB → WebDAV 传黑群晖
             ├── photo_viewer_8083      内存盘照片快速浏览
             ├── battery-gatus          电池功耗/温度/电量 → Gatus external endpoint
             ├── gatus (:8082)          魔改版监控（柱高=响应时间）
@@ -81,7 +81,7 @@ https://github.com/user-attachments/assets/9dab2879-e354-4f7c-b501-e8beb77fcaa1
 | [docs/01-android-ubuntu-chroot.md](docs/01-android-ubuntu-chroot.md) | 系统底座：魔趣 9 + Ubuntu 22.04 chroot（3.10 内核踩坑）+ 开机自启 + 瘦身熄屏 |
 | [docs/02-power-and-powerbank.md](docs/02-power-and-powerbank.md) | 供电博弈：充电 sysfs 开关、倍思充电宝 33 秒休眠坑与对策 |
 | [docs/03-gatus-custom-build.md](docs/03-gatus-custom-build.md) | 监控魔改：为什么弃 Kuma、arm64 二进制获取、GitHub Actions 编译魔改版 |
-| [docs/04-ramdisk-webdav-sync.md](docs/04-ramdisk-webdav-sync.md) | 照片流转：内存盘攒批、适配 NAS 硬盘休眠、WebDAV 优雅上传 |
+| [docs/04-ramdisk-webdav-sync.md](docs/04-ramdisk-webdav-sync.md) | 照片流转：内存盘暂存、适配 NAS 硬盘休眠、WebDAV 优雅上传 |
 | [docs/05-rtc-auto-power.md](docs/05-rtc-auto-power.md) | 夜间零功耗：高通 qpnp_rtc 定时开关机与防误关机设计 |
 
 ## 仓库结构
@@ -120,7 +120,7 @@ mi4c-timelapse-server/
 ## 状态
 
 - [x] chroot 系统底座 + Supervisor 全家桶
-- [x] 延时采集 + 内存盘攒批上传 NAS
+- [x] 延时采集 + 内存盘暂存上传 NAS
 - [x] 电池功耗/温度监控（Gatus 心电图）
 - [x] 定时关机 + RTC 硬件唤醒（19:30 关机 / 05:45 开机）
 - [x] 首批延时成片合成

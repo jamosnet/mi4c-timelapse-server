@@ -43,6 +43,7 @@ PAGE = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
 <title>延时快照</title>
 <style>
 :root{
@@ -71,15 +72,15 @@ header h1 .dot{color:var(--acc2)}
   border-radius:99px;opacity:0;pointer-events:none;transition:all .3s;z-index:50}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
-  gap:10px;padding:14px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));
+  gap:12px;padding:16px;max-width:1680px;margin:0 auto}
 @media(max-width:520px){#grid{grid-template-columns:repeat(2,1fr);gap:8px;padding:8px}}
 .card{position:relative;border-radius:12px;overflow:hidden;background:var(--card);
   cursor:pointer;aspect-ratio:4/3;border:1px solid var(--line)}
 .card img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}
 .card:hover img{transform:scale(1.05)}
-.card .cap{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 6px;font-size:11px;
-  color:#dfe6ee;background:linear-gradient(transparent,rgba(5,8,12,.85));
+.card .cap{position:absolute;left:0;right:0;bottom:0;padding:20px 10px 7px;font-size:12px;
+  color:#dfe6ee;background:linear-gradient(transparent,rgba(5,8,12,.88));
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card:first-child .cap::after{content:"　最新";color:var(--acc2);font-weight:700}
 #empty{grid-column:1/-1;text-align:center;color:var(--dim);padding:80px 20px;font-size:15px}
@@ -87,11 +88,10 @@ header h1 .dot{color:var(--acc2)}
 #viewer{position:fixed;inset:0;z-index:30;background:#05070a;display:none;
   flex-direction:column}
 #viewer.open{display:flex}
-#vbar{display:flex;align-items:center;gap:10px;padding:10px 12px;
+#vbar{display:flex;align-items:center;gap:10px;padding:10px 12px;flex-wrap:wrap;
   background:rgba(10,13,18,.9);border-bottom:1px solid var(--line)}
-#vinfo{color:var(--dim);font-size:13px;margin-right:auto;min-width:0;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#vinfo b{color:var(--txt);font-weight:600}
+#vinfo{color:var(--dim);font-size:12px;margin-right:auto;min-width:0;line-height:1.45}
+#vinfo b{color:var(--txt);font-weight:600;font-size:14px}
 #vstage{flex:1;display:flex;align-items:center;justify-content:center;position:relative;
   overflow:hidden;touch-action:pan-y}
 #vimg{max-width:100%;max-height:100%;object-fit:contain;user-select:none;
@@ -111,7 +111,7 @@ header h1 .dot{color:var(--acc2)}
 <header>
   <h1><span class="dot">●</span> 延时快照</h1>
   <span id="stats">加载中…</span>
-  <button id="autoBtn" title="每 30 秒自动检查新照片">自动刷新：关</button>
+  <button id="autoBtn" title="每 10 秒自动检查新照片，最长连跑 60 分钟">自动刷新：关</button>
   <button id="refreshBtn" class="btn-acc">刷新</button>
 </header>
 <div id="grid"><div id="empty">正在读取照片…</div></div>
@@ -130,7 +130,7 @@ header h1 .dot{color:var(--acc2)}
 </div>
 <div id="toast"></div>
 <script>
-let photos=[], idx=0, autoTimer=null, lastNewest=null, swipeX=null;
+let photos=[], idx=0, lastNewest=null, swipeX=null;
 const $=id=>document.getElementById(id);
 const grid=$('grid'), vimg=$('vimg'), vstage=$('vstage');
 
@@ -166,7 +166,7 @@ function renderViewer(){
   vstage.classList.add('waiting'); vimg.classList.add('loading');
   vimg.onload=()=>{vstage.classList.remove('waiting');vimg.classList.remove('loading')};
   vimg.src=p.url; vimg.alt=p.name;
-  $('vinfo').innerHTML=`<b>${idx+1} / ${photos.length}</b>　${capTime(p.name)}`;
+  $('vinfo').innerHTML=`<b>${idx+1} / ${photos.length}</b><br>${capTime(p.name)}`;
   $('prevB').disabled=idx===0; $('nextB').disabled=idx===photos.length-1;
 }
 function openViewer(i){idx=i;$('viewer').classList.add('open');renderViewer();
@@ -194,12 +194,32 @@ async function refresh(silent){
   }catch(e){ if(!silent) $('stats').textContent='加载失败：'+e.message; }
 }
 $('refreshBtn').onclick=()=>{toast('已刷新');refresh(false);};
+// 自动刷新：10 秒一轮（配合最快 10s 的抓拍节奏），最长连跑 60 分钟后自动停止
+const AUTO_MS=10000, AUTO_STOP_MS=60*60*1000;
+let autoTimer=null, autoStopAt=0, nextAt=0;
+function drawAuto(){
+  const leftS=Math.max(0,Math.ceil((nextAt-Date.now())/1000));
+  const totalS=Math.max(0,Math.ceil((autoStopAt-Date.now())/1000));
+  $('autoBtn').textContent=`自动 ${leftS}s · 剩 ${Math.floor(totalS/60)} 分`;
+}
 $('autoBtn').onclick=function(){
   if(autoTimer){clearInterval(autoTimer);autoTimer=null;
-    this.textContent='自动刷新：关';this.classList.remove('btn-on');}
-  else{autoTimer=setInterval(()=>refresh(true),30000);
-    this.textContent='自动刷新：开';this.classList.add('btn-on');
-    toast('每 30 秒自动检查新照片');}
+    this.textContent='自动刷新：关';this.classList.remove('btn-on');return;}
+  autoStopAt=Date.now()+AUTO_STOP_MS;
+  nextAt=Date.now()+AUTO_MS;
+  this.classList.add('btn-on');
+  autoTimer=setInterval(()=>{
+    const now=Date.now();
+    if(now>=autoStopAt){
+      clearInterval(autoTimer);autoTimer=null;
+      this.textContent='自动刷新：关';this.classList.remove('btn-on');
+      toast('自动刷新已连跑 60 分钟，自动停止');return;
+    }
+    if(now>=nextAt){nextAt=now+AUTO_MS;refresh(true);}
+    drawAuto();
+  },1000);
+  drawAuto();
+  toast('每 10 秒检查新照片，60 分钟后自动停止');
 };
 $('prevB').onclick=()=>step(-1);
 $('nextB').onclick=()=>step(1);

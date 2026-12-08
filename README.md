@@ -87,6 +87,11 @@ https://github.com/user-attachments/assets/9dab2879-e354-4f7c-b501-e8beb77fcaa1
 | [docs/05-rtc-auto-power.md](docs/05-rtc-auto-power.md) | 夜间零功耗：高通 qpnp_rtc 定时开关机与防误关机设计 |
 | [docs/06-faq.md](docs/06-faq.md) | **FAQ**：新手常见疑问 30+ 条（是什么/为什么/怎么选/怎么救），先读这个可以少走弯路 |
 
+## 相关项目与同类讨论
+
+- [warp-socks-pool](https://github.com/jamosnet/warp-socks-pool)：同一作者的另一个开源项目——本方案架构图里 `warp` 任务的独立完整版（Cloudflare WARP SOCKS5 出口池），可配合本方案的 chroot 环境使用。
+- [Reddit r/selfhosted：《Raspberry Pi is too expensive, I self host on an old Android phone》](https://www.reddit.com/r/selfhosted/comments/1mb46qi/raspberry_pi_is_too_expensive_i_self_host_on_an/)：与本方案类似的思路讨论，评论区对**成本对比**和**旧手机电池长期浮充的鼓包/爆炸风险**有很充分的争论，正好对应本仓库 [02 文档](docs/02-power-and-powerbank.md)和 [FAQ 电池鼓包一条](docs/06-faq.md)的取舍。
+
 ## 仓库结构
 
 ```text

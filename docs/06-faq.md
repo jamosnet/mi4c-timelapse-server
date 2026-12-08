@@ -82,7 +82,7 @@ chroot 里就是一个完整的 Ubuntu：文件管理（FileBrowser）、内网�
 
 ### Q：手机长期插电会不会把电池充鼓包？
 
-有这个风险，是当前硬件下的明确取舍：3.10 老内核不支持旁路供电（idle mode），为了不让充电宝休眠，只能让电池长期满电浮充。缓解手段：定期手摸后盖监控温度（Gatus 也有温度曲线）；也可改用"40%~60% 限充 + 墙插"组合。见 [文档 02 最终方案](02-power-and-powerbank.md)。
+有这个风险，是当前硬件下的明确取舍：3.10 老内核不支持旁路供电（idle mode），为了不让充电宝休眠，只能让电池长期满电浮充。缓解手段：定期手摸后盖监控温度（Gatus 也有温度曲线）；也可改用"40%~60% 限充 + 墙插"组合。见 [文档 02 最终方案](02-power-and-powerbank.md)。同类思路的社区讨论（含大量关于旧手机浮充鼓包风险的争论）见 [Reddit r/selfhosted 这个帖子](https://www.reddit.com/r/selfhosted/comments/1mb46qi/raspberry_pi_is_too_expensive_i_self_host_on_an/)。
 
 ### Q：为什么不用 ACC 之类的充电控制工具？
 

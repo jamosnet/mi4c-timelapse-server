@@ -1,126 +1,266 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Photo viewer for /opt/battery-gatus/capt/
-Run: python3 photo_viewer_v1.py
-Optional: python3 photo_viewer_v1.py --count 8 --port 8082
-"""
+Photo viewer for timelapse captures (default: /dev/shm/capt_batch)
+Run:   python3 photo_viewer_8083.py
+Opts:  python3 photo_viewer_8083.py --directory /dev/shm/capt_batch --port 8083 --count 30
 
-# Version log:
-# v1 | 2026-12-02 | Initial version: show the newest N photos with previous/next
-#                  navigation and a refresh button; use only Python standard library.
+Version log:
+v1 | 2026-12-02 | Initial: newest N photos, prev/next + refresh; stdlib only.
+v2 | 2026-12-08 | UI overhaul: thumbnail gallery grid (PIL, cached in /dev/shm)
+                 + fullscreen viewer with touch swipe / tap zones / keyboard,
+                 auto-refresh with "new photos" toast, capture time parsed from
+                 filename (YYYYMMDD_HHMMSS), polished dark theme.
+                 Stdlib only still; PIL optional (falls back to full images).
+"""
 
 import argparse
 import json
 import mimetypes
 import os
+import re
+import time
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote, unquote, urlparse, parse_qs
+from urllib.parse import quote, unquote, urlparse
 
-DEFAULT_DIRECTORY = "/opt/battery-gatus/capt"
-DEFAULT_COUNT = 15
+DEFAULT_DIRECTORY = "/dev/shm/capt_batch"
+DEFAULT_COUNT = 30
 DEFAULT_PORT = 8083
+DEFAULT_THUMB = 320
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+NAME_TIME_RE = re.compile(r"(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})")
+
+try:
+    from PIL import Image
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
 
 
 PAGE = r"""<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>照片查看器</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>延时快照</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#171717;color:#eee;font-family:Arial,"Microsoft YaHei",sans-serif}
-header{display:flex;align-items:center;justify-content:center;gap:12px;padding:14px;flex-wrap:wrap}
-button{border:0;border-radius:7px;padding:10px 18px;font-size:16px;cursor:pointer;background:#3478d4;color:white}
+:root{
+  --bg:#0e1116; --panel:#161b23; --card:#1d2430; --line:#2a3342;
+  --txt:#e8ecf2; --dim:#8b96a8; --acc:#4f8ef7; --acc2:#69d2a0;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);
+  font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+button{font-family:inherit;border:0;border-radius:9px;padding:8px 14px;font-size:14px;
+  cursor:pointer;background:var(--card);color:var(--txt);transition:background .15s,opacity .15s}
+button:hover{background:#263042}
 button:disabled{opacity:.35;cursor:default}
-#status{color:#bbb;font-size:14px}
-main{height:calc(100vh - 68px);display:flex;align-items:center;justify-content:center;gap:12px;padding:10px}
-#photo-wrap{height:100%;width: min( calc(100% - 110px), 1400px);display:flex;align-items:center;justify-content:center}
-#photo{max-width:100%;max-height:100%;object-fit:contain}
-.arrow{font-size:28px;padding:14px 18px}
-#empty{color:#aaa;text-align:center}
-@media(max-width:600px){main{gap:4px;padding:4px}.arrow{padding:10px;font-size:22px}#photo-wrap{width:calc(100% - 76px)}}
+.btn-acc{background:var(--acc);color:#fff}
+.btn-acc:hover{background:#3f7fe6}
+.btn-on{background:#1d3a2b;color:var(--acc2);box-shadow:inset 0 0 0 1px #2c5c44}
+
+header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;
+  padding:10px 14px;background:rgba(14,17,22,.82);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.5px}
+header h1 .dot{color:var(--acc2)}
+#stats{color:var(--dim);font-size:13px;margin-right:auto}
+#toast{position:fixed;top:60px;left:50%;transform:translateX(-50%) translateY(-8px);
+  background:var(--acc2);color:#08281c;font-size:13px;font-weight:600;padding:7px 16px;
+  border-radius:99px;opacity:0;pointer-events:none;transition:all .3s;z-index:50}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
+  gap:10px;padding:14px}
+@media(max-width:520px){#grid{grid-template-columns:repeat(2,1fr);gap:8px;padding:8px}}
+.card{position:relative;border-radius:12px;overflow:hidden;background:var(--card);
+  cursor:pointer;aspect-ratio:4/3;border:1px solid var(--line)}
+.card img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}
+.card:hover img{transform:scale(1.05)}
+.card .cap{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 6px;font-size:11px;
+  color:#dfe6ee;background:linear-gradient(transparent,rgba(5,8,12,.85));
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card:first-child .cap::after{content:"　最新";color:var(--acc2);font-weight:700}
+#empty{grid-column:1/-1;text-align:center;color:var(--dim);padding:80px 20px;font-size:15px}
+
+#viewer{position:fixed;inset:0;z-index:30;background:#05070a;display:none;
+  flex-direction:column}
+#viewer.open{display:flex}
+#vbar{display:flex;align-items:center;gap:10px;padding:10px 12px;
+  background:rgba(10,13,18,.9);border-bottom:1px solid var(--line)}
+#vinfo{color:var(--dim);font-size:13px;margin-right:auto;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vinfo b{color:var(--txt);font-weight:600}
+#vstage{flex:1;display:flex;align-items:center;justify-content:center;position:relative;
+  overflow:hidden;touch-action:pan-y}
+#vimg{max-width:100%;max-height:100%;object-fit:contain;user-select:none;
+  -webkit-user-drag:none}
+#vimg.loading{opacity:.4}
+.nav{position:absolute;top:50%;transform:translateY(-50%);font-size:26px;
+  padding:16px 12px;border-radius:12px;background:rgba(22,27,35,.72);z-index:5}
+.nav:disabled{opacity:.2}
+#prevB{left:10px} #nextB{right:10px}
+.spin{position:absolute;width:34px;height:34px;border:3px solid #2a3342;
+  border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite;display:none}
+#vstage.waiting .spin{display:block}
+@keyframes sp{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
 <header>
-  <button id="refresh">刷新最新照片</button>
-  <span id="status">正在加载…</span>
+  <h1><span class="dot">●</span> 延时快照</h1>
+  <span id="stats">加载中…</span>
+  <button id="autoBtn" title="每 30 秒自动检查新照片">自动刷新：关</button>
+  <button id="refreshBtn" class="btn-acc">刷新</button>
 </header>
-<main>
-  <button class="arrow" id="prev" aria-label="上一张">‹</button>
-  <div id="photo-wrap"><div id="empty">正在读取照片…</div></div>
-  <button class="arrow" id="next" aria-label="下一张">›</button>
-</main>
+<div id="grid"><div id="empty">正在读取照片…</div></div>
+<div id="viewer">
+  <div id="vbar">
+    <span id="vinfo"></span>
+    <button id="gridBtn">返回画廊</button>
+    <button id="closeBtn" class="btn-acc">关闭 ✕</button>
+  </div>
+  <div id="vstage">
+    <img id="vimg" alt="">
+    <div class="spin"></div>
+    <button class="nav" id="prevB">‹</button>
+    <button class="nav" id="nextB">›</button>
+  </div>
+</div>
+<div id="toast"></div>
 <script>
-let photos = [], index = 0;
-const wrap = document.getElementById('photo-wrap');
-const statusText = document.getElementById('status');
-const prev = document.getElementById('prev');
-const next = document.getElementById('next');
+let photos=[], idx=0, autoTimer=null, lastNewest=null, swipeX=null;
+const $=id=>document.getElementById(id);
+const grid=$('grid'), vimg=$('vimg'), vstage=$('vstage');
 
-function render() {
-  wrap.innerHTML = '';
-  if (!photos.length) {
-    const empty = document.createElement('div');
-    empty.id = 'empty';
-    empty.textContent = '目录中没有找到照片';
-    wrap.appendChild(empty);
-    statusText.textContent = '0 张照片';
-    prev.disabled = next.disabled = true;
-    return;
-  }
-  index = Math.max(0, Math.min(index, photos.length - 1));
-  const img = document.createElement('img');
-  img.id = 'photo';
-  img.alt = photos[index].name;
-  img.src = photos[index].url;
-  wrap.appendChild(img);
-  statusText.textContent = `${index + 1} / ${photos.length}　${photos[index].name}`;
-  prev.disabled = index === 0;
-  next.disabled = index === photos.length - 1;
+function capTime(name){
+  const m=name.match(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/);
+  return m?`${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}`:name;
 }
-
-async function refreshPhotos() {
-  const button = document.getElementById('refresh');
-  button.disabled = true;
-  statusText.textContent = '正在获取最新照片…';
-  try {
-    const response = await fetch('/api/images?_=' + Date.now(), {cache: 'no-store'});
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    const data = await response.json();
-    photos = data.images;
-    index = 0;
-    render();
-  } catch (e) {
-    statusText.textContent = '加载失败：' + e.message;
-  } finally {
-    button.disabled = false;
-  }
+function toast(msg){
+  const t=$('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2600);
 }
+function renderGrid(){
+  grid.innerHTML='';
+  if(!photos.length){
+    grid.innerHTML='<div id="empty">目录中还没有照片，等下一轮抓拍吧</div>';
+    $('stats').textContent='0 张照片'; return;
+  }
+  photos.forEach((p,i)=>{
+    const c=document.createElement('div'); c.className='card';
+    const img=document.createElement('img'); img.loading='lazy';
+    img.src=p.thumb||p.url; img.alt=p.name;
+    const cap=document.createElement('div'); cap.className='cap';
+    cap.textContent=capTime(p.name);
+    c.append(img,cap); c.onclick=()=>openViewer(i);
+    grid.appendChild(c);
+  });
+  $('stats').textContent=`${photos.length} 张 · 最新 ${capTime(photos[0].name)}`;
+}
+function renderViewer(){
+  if(!photos.length) return;
+  idx=Math.max(0,Math.min(idx,photos.length-1));
+  const p=photos[idx];
+  vstage.classList.add('waiting'); vimg.classList.add('loading');
+  vimg.onload=()=>{vstage.classList.remove('waiting');vimg.classList.remove('loading')};
+  vimg.src=p.url; vimg.alt=p.name;
+  $('vinfo').innerHTML=`<b>${idx+1} / ${photos.length}</b>　${capTime(p.name)}`;
+  $('prevB').disabled=idx===0; $('nextB').disabled=idx===photos.length-1;
+}
+function openViewer(i){idx=i;$('viewer').classList.add('open');renderViewer();
+  history.pushState({v:1},'');}
+function closeViewer(){$('viewer').classList.remove('open');vimg.src='';}
+function step(d){const n=idx+d; if(n>=0&&n<photos.length){idx=n;renderViewer();}}
 
-prev.addEventListener('click', () => { if (index > 0) { index--; render(); } });
-next.addEventListener('click', () => { if (index < photos.length - 1) { index++; render(); } });
-document.getElementById('refresh').addEventListener('click', refreshPhotos);
-document.addEventListener('keydown', e => {
-  if (e.key === 'ArrowLeft' && index > 0) { index--; render(); }
-  if (e.key === 'ArrowRight' && index < photos.length - 1) { index++; render(); }
+async function refresh(silent){
+  try{
+    const r=await fetch('/api/images?_='+Date.now(),{cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const data=await r.json();
+    const oldFirst=lastNewest; lastNewest=data.images.length?data.images[0].name:null;
+    // 查看器打开时按名字保持当前位置
+    const cur=photos[idx]?photos[idx].name:null;
+    photos=data.images;
+    if(cur){const j=photos.findIndex(p=>p.name===cur); idx=j>=0?j:0;}
+    else idx=0;
+    renderGrid();
+    if($('viewer').classList.contains('open')) renderViewer();
+    if(silent&&oldFirst&&lastNewest&&oldFirst!==lastNewest){
+      const n=photos.findIndex(p=>p.name===oldFirst);
+      toast(n<0?'已刷新':'有 '+n+' 张新照片');
+    }
+  }catch(e){ if(!silent) $('stats').textContent='加载失败：'+e.message; }
+}
+$('refreshBtn').onclick=()=>{toast('已刷新');refresh(false);};
+$('autoBtn').onclick=function(){
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;
+    this.textContent='自动刷新：关';this.classList.remove('btn-on');}
+  else{autoTimer=setInterval(()=>refresh(true),30000);
+    this.textContent='自动刷新：开';this.classList.add('btn-on');
+    toast('每 30 秒自动检查新照片');}
+};
+$('prevB').onclick=()=>step(-1);
+$('nextB').onclick=()=>step(1);
+$('closeBtn').onclick=closeViewer;
+$('gridBtn').onclick=closeViewer;
+document.addEventListener('keydown',e=>{
+  if(!$('viewer').classList.contains('open')) return;
+  if(e.key==='ArrowLeft')step(-1);
+  if(e.key==='ArrowRight')step(1);
+  if(e.key==='Escape')closeViewer();
 });
-refreshPhotos();
+vstage.addEventListener('touchstart',e=>{swipeX=e.touches[0].clientX;},{passive:true});
+vstage.addEventListener('touchend',e=>{
+  if(swipeX===null)return;
+  const dx=e.changedTouches[0].clientX-swipeX; swipeX=null;
+  if(Math.abs(dx)>48){ dx<0?step(1):step(-1); }
+},{passive:true});
+window.addEventListener('popstate',()=>{ if($('viewer').classList.contains('open')) closeViewer(); });
+refresh(false);
 </script>
 </body>
 </html>
 """
 
 
+def make_thumb(src: Path, dst: Path, size: int) -> bool:
+    """生成缩略图；失败返回 False（前端回退到原图）。"""
+    try:
+        with Image.open(src) as im:
+            im.thumbnail((size, size), Image.LANCZOS)
+            if im.mode not in ("RGB", "L"):
+                im = im.convert("RGB")
+            im.save(dst, "JPEG", quality=72)
+        return True
+    except Exception:
+        return False
+
+
+def evict_thumbs(thumb_dir: Path, keep: int = 300):
+    """缩略图缓存淘汰：超过 keep 张时删除最旧的。"""
+    try:
+        files = [p for p in thumb_dir.iterdir() if p.is_file()]
+        if len(files) <= keep:
+            return
+        files.sort(key=lambda p: p.stat().st_mtime)
+        for p in files[: len(files) - keep]:
+            p.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def main():
-    parser = argparse.ArgumentParser(description="浏览目录中最新的照片")
+    parser = argparse.ArgumentParser(description="延时摄影快照查看器（画廊版）")
     parser.add_argument("--directory", default=DEFAULT_DIRECTORY, help="照片目录")
     parser.add_argument("--count", type=int, default=DEFAULT_COUNT, help="显示最新照片数量")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="HTTP 端口")
+    parser.add_argument("--thumb-size", type=int, default=DEFAULT_THUMB, help="缩略图最长边像素")
+    parser.add_argument(
+        "--thumb-dir", default="/dev/shm/photo_thumbs",
+        help="缩略图缓存目录（建议放 tmpfs，避免磨损闪存）",
+    )
     args = parser.parse_args()
 
     directory = Path(args.directory).resolve()
@@ -128,6 +268,13 @@ def main():
         raise SystemExit("照片目录不存在或不是目录: {}".format(directory))
     if args.count < 1:
         raise SystemExit("--count 必须大于 0")
+
+    thumb_dir = Path(args.thumb_dir)
+    if HAS_PIL:
+        try:
+            thumb_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
 
     class Handler(BaseHTTPRequestHandler):
         def send_bytes(self, status, content_type, body):
@@ -137,6 +284,18 @@ def main():
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+
+        def _safe_name(self, raw):
+            """只允许照片目录的直接子文件名，防路径穿越。"""
+            name = unquote(raw)
+            if not name or name in (".", "..") or "/" in name or "\\" in name:
+                return None
+            target = (directory / name).resolve()
+            if target.parent != directory or not target.is_file():
+                return None
+            if target.suffix.lower() not in IMAGE_EXTENSIONS:
+                return None
+            return target
 
         def do_GET(self):
             parsed = urlparse(self.path)
@@ -151,19 +310,31 @@ def main():
                         p for p in directory.iterdir()
                         if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
                     ]
-                    # 按文件修改时间从新到旧；同一时间按文件名倒序。
+                    # 按修改时间从新到旧；同一时刻按文件名倒序。
                     files.sort(key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
-                    selected = files[:args.count]
-                    images = [
-                        {
+                    selected = files[: args.count]
+                    images = []
+                    for p in selected:
+                        st = p.stat()
+                        thumb = None
+                        if HAS_PIL and thumb_dir.is_dir():
+                            cache = thumb_dir / (p.stem + "_" + str(args.thumb_size) + ".jpg")
+                            if not cache.is_file() or cache.stat().st_mtime_ns < st.st_mtime_ns:
+                                if make_thumb(p, cache, args.thumb_size):
+                                    evict_thumbs(thumb_dir)
+                            if cache.is_file():
+                                thumb = "/thumbs/" + quote(cache.name)
+                        images.append({
                             "name": p.name,
-                            "url": "/images/" + quote(p.name) + "?v=" + str(p.stat().st_mtime_ns)
-                        }
-                        for p in selected
-                    ]
+                            "url": "/images/" + quote(p.name) + "?v=" + str(st.st_mtime_ns),
+                            "thumb": thumb,
+                            "mtime": int(st.st_mtime),
+                            "size": st.st_size,
+                        })
                     body = json.dumps(
-                        {"count": args.count, "total_found": len(files), "images": images},
-                        ensure_ascii=False
+                        {"count": args.count, "total_found": len(files),
+                         "has_pil": HAS_PIL, "images": images},
+                        ensure_ascii=False,
                     ).encode("utf-8")
                     self.send_bytes(200, "application/json; charset=utf-8", body)
                 except OSError as exc:
@@ -171,19 +342,27 @@ def main():
                 return
 
             if parsed.path.startswith("/images/"):
-                filename = unquote(parsed.path[len("/images/"):])
-                # 只允许访问照片目录的直接子文件，防止路径穿越。
-                if not filename or filename in (".", "..") or "/" in filename or "\\" in filename:
-                    self.send_error(404)
-                    return
-                target = (directory / filename).resolve()
-                if target.parent != directory or not target.is_file() or target.suffix.lower() not in IMAGE_EXTENSIONS:
+                target = self._safe_name(parsed.path[len("/images/"):].split("?")[0])
+                if target is None:
                     self.send_error(404)
                     return
                 try:
                     content = target.read_bytes()
-                    content_type = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
-                    self.send_bytes(200, content_type, content)
+                    ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+                    self.send_bytes(200, ctype, content)
+                except OSError:
+                    self.send_error(404)
+                return
+
+            if parsed.path.startswith("/thumbs/"):
+                name = unquote(parsed.path[len("/thumbs/"):])
+                cache = (thumb_dir / name).resolve()
+                if (not thumb_dir.is_dir() or cache.parent != thumb_dir.resolve()
+                        or not cache.is_file()):
+                    self.send_error(404)
+                    return
+                try:
+                    self.send_bytes(200, "image/jpeg", cache.read_bytes())
                 except OSError:
                     self.send_error(404)
                 return
@@ -195,7 +374,8 @@ def main():
 
     server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     print("照片目录: {}".format(directory))
-    print("每次显示最新: {} 张".format(args.count))
+    print("显示最新: {} 张 | 缩略图: {} (PIL={})".format(
+        args.count, thumb_dir if HAS_PIL else "不可用", HAS_PIL))
     print("访问地址: http://<设备IP>:{}".format(args.port))
     try:
         server.serve_forever()

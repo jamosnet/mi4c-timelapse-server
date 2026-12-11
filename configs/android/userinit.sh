@@ -32,6 +32,8 @@ fi
     echo 0 > /sys/class/leds/button-backlight/brightness
     echo 0 > /sys/class/leds/button-backlight1/brightness
     dumpsys deviceidle disable >> $LOG 2>&1
+    # 防复发：开发者选项"充电时保持唤醒"若变回 7 会在充电时强制屏幕常亮，每次开机强制归零
+    settings put global stay_on_while_plugged_in 0 >> $LOG 2>&1
     chroot $UBUNTU /sbin/iw dev wlan0 set power_save off >> $LOG 2>&1
 ) &
 BAT_CAP=/sys/class/power_supply/battery/capacity
